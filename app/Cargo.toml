@@ -1,0 +1,17 @@
+[package]
+name = "skorch"
+description = "Puts moving effects on any picture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64 = "0.22"
+eframe = { workspace = true, features = ["accesskit"] }
+image.workspace = true
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+serde.workspace = true
+serde_json.workspace = true
+skorch-engine.workspace = true
+tempfile.workspace = true

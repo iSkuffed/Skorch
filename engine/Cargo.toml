@@ -1,0 +1,15 @@
+[package]
+name = "skorch-engine"
+description = "Loads a picture with moving effects and draws it with OpenGL. No editor."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+eframe.workspace = true
+image.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar = "0.4"
+tempfile.workspace = true

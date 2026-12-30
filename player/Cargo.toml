@@ -1,0 +1,11 @@
+[package]
+name = "skorch-player"
+description = "Shows a .skorch file live, with a still picture when the graphics can't."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+eframe.workspace = true
+skorch-engine.workspace = true
+image.workspace = true

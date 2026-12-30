@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["engine", "player", "app"]
+exclude = ["vendor"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+anyhow = "1"
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+skorch-engine = { path = "engine" }
+
+# winit 0.30.13 with incoming file drops on Wayland, see vendor/winit/VENDORED.md
+[patch.crates-io]
+winit = { path = "vendor/winit" }
+
+[profile.release]
+lto = "thin"
+strip = true

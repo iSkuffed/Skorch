@@ -1,0 +1,5 @@
+/target/
+__pycache__/
+# screenshots from test runs; the README's pictures are in docs/img
+/docs/shots/
+/docs/sheets/
