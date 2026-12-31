@@ -42,5 +42,7 @@ fn main() -> anyhow::Result<()> {
         options,
         Box::new(move |cc| Ok(Box::new(editor::Editor::new(cc, open)))),
     )
-    .map_err(|e| anyhow::anyhow!("the window could not open: {e}"))
+    .map_err(|e| anyhow::anyhow!("the window could not open: {e}"))?;
+    editor::update::relaunch();
+    Ok(())
 }

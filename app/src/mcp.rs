@@ -499,7 +499,7 @@ fn dispatch(v: Value, path: Option<&Path>) -> Option<Value> {
                 } else {
                     VERSION
                 };
-            json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"skorch","version":"0.1.0"},"instructions":"View the picture before and after changes. Everything can be undone. Coordinates are 0 to 1 from the top left."})
+            json!({"protocolVersion":version,"capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"skorch","version":env!("CARGO_PKG_VERSION")},"instructions":"View the picture before and after changes. Everything can be undone. Coordinates are 0 to 1 from the top left."})
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":tools()}),

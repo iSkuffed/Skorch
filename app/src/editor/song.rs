@@ -241,7 +241,7 @@ impl Editor {
                 if self.lacks(&["ffmpeg", "ffplay"]) {
                     return;
                 }
-                let mut dialog = rfd::FileDialog::new().set_title("Add song").add_filter(
+                let mut dialog = self.dialogs.clone().set_title("Add song").add_filter(
                     "Songs",
                     &["mp3", "flac", "ogg", "opus", "m4a", "aac", "wav"],
                 );

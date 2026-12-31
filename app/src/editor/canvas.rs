@@ -156,6 +156,10 @@ impl Canvas {
     ) {
         let ctx = ui.ctx().clone();
         self.area = area;
+        // Windows shrinks a minimised window until the panels leave no room, or less than none
+        if !area.is_positive() {
+            return;
+        }
         let response = ui.interact(area, ui.id().with("canvas"), Sense::click_and_drag());
         response
             .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Picture"));
@@ -337,6 +341,26 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_too_small_for_the_canvas_draws_nothing() {
+        use crate::editor::document::{Opened, open};
+        let folder = tempfile::tempdir().unwrap();
+        let png = folder.path().join("wide.png");
+        image::RgbImage::new(160, 90).save(&png).unwrap();
+        let Opened::Document(mut document) = open(&png, None).unwrap() else {
+            panic!("a picture is a document");
+        };
+        let ctx = egui::Context::default();
+        for size in [vec2(-400.0, -150.0), vec2(0.0, 0.0), vec2(0.0, 300.0)] {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let area = Rect::from_min_size(pos2(10.0, 10.0), size);
+                    Canvas::default().show(ui, area, &mut document, None);
+                });
+            });
+        }
+    }
 
     #[test]
     fn zooming_keeps_the_spot_under_the_mouse() {

@@ -125,8 +125,26 @@ fn this_manager() -> Option<&'static [&'static str]> {
     manager(|name| audio::on_path(name).is_some())
 }
 
+/// Where Windows keeps its own tools.
+pub(super) fn system32() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map_or_else(|| "C:\\Windows".into(), PathBuf::from)
+        .join("System32")
+}
+
+/// Windows' curl, to save `url` as `file` in `folder`. A plain file name, from inside the folder:
+/// curl can't take every user name in a path.
+pub(super) fn curl(tools: &Path, folder: &Path, url: &str, file: &str) -> Command {
+    let mut curl = audio::quiet(&tools.join("curl.exe").to_string_lossy());
+    curl.current_dir(folder)
+        .args(["-fsSL", "--connect-timeout", "30"])
+        .args(["--speed-limit", "1", "--speed-time", "60"])
+        .args(["-o", file, url]);
+    curl
+}
+
 /// Runs a command to its end, or until Cancel. Its output if it worked, its last line if not.
-fn run(
+pub(super) fn run(
     command: &mut Command,
     cancel: &AtomicBool,
     mut tick: impl FnMut(),
@@ -193,7 +211,6 @@ fn download(
         .prefix("ffmpeg-")
         .tempdir_in(root)
         .map_err(cant)?;
-    // plain file names, from inside the folder: curl can't take every user name in a path
     let tool = |name: &str| {
         let mut command = audio::quiet(&tools.join(name).to_string_lossy());
         command.current_dir(work.path());
@@ -201,17 +218,7 @@ fn download(
     };
 
     tell("Downloading", Some(0.0));
-    let mut curl = tool("curl.exe");
-    curl.args(["-fsSL", "--connect-timeout", "30"]).args([
-        "--speed-limit",
-        "1",
-        "--speed-time",
-        "60",
-        "-o",
-        ZIP,
-        URL,
-    ]);
-    run(&mut curl, cancel, || {
+    run(&mut curl(tools, work.path(), URL, ZIP), cancel, || {
         let bytes = fs::metadata(work.path().join(ZIP)).map_or(0, |m| m.len());
         tell("Downloading", Some((bytes as f32 / SIZE as f32).min(1.0)));
     })
@@ -252,11 +259,9 @@ fn download(
 
 fn install(cancel: &AtomicBool, tell: &dyn Fn(&'static str, Option<f32>)) -> Result<(), String> {
     if cfg!(windows) {
-        let windows =
-            std::env::var_os("SystemRoot").map_or_else(|| "C:\\Windows".into(), PathBuf::from);
         let root =
             audio::own_folder().ok_or("There is no %LOCALAPPDATA% folder to install into.")?;
-        download(&windows.join("System32"), &root, cancel, tell)?;
+        download(&system32(), &root, cancel, tell)?;
     } else {
         let manager = this_manager().ok_or("Install ffmpeg with your package manager.")?;
         let program = audio::on_path(manager[0]).ok_or("The package manager is gone.")?;
@@ -312,7 +317,11 @@ fn offer() -> (String, bool) {
 }
 
 /// The two buttons at the foot of the card: a quiet one, and the one in the accent colour.
-fn buttons(ui: &mut egui::Ui, left: (&str, Press), right: Option<(&str, Press)>) -> Option<Press> {
+pub(super) fn buttons<P>(
+    ui: &mut egui::Ui,
+    left: (&str, P),
+    right: Option<(&str, P)>,
+) -> Option<P> {
     let mut press = None;
     ui.add_space(14.0);
     ui.horizontal(|ui| {
@@ -335,7 +344,7 @@ fn buttons(ui: &mut egui::Ui, left: (&str, Press), right: Option<(&str, Press)>)
     press
 }
 
-fn wrapped(ui: &mut egui::Ui, text: RichText) {
+pub(super) fn wrapped(ui: &mut egui::Ui, text: RichText) {
     ui.add(egui::Label::new(text).wrap());
 }
 
@@ -453,8 +462,24 @@ impl Editor {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+
+    /// A script in `folder` to stand in for a Windows tool. Written by a shell, so no test thread
+    /// holds the file open when it is run.
+    #[cfg(unix)]
+    pub fn tool(folder: &Path, name: &str, script: &str) {
+        let done = Command::new("/bin/sh")
+            .args([
+                "-c",
+                "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod +x \"$0\"",
+            ])
+            .arg(folder.join(name))
+            .arg(script)
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
 
     #[test]
     fn the_first_known_package_manager_is_used_and_only_with_pkexec() {
@@ -485,19 +510,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (tools, root) = (dir.path().join("tools"), dir.path().join("skorch"));
         fs::create_dir(&tools).unwrap();
-        // written by a shell, so no test thread holds the file open when it is run
-        let tool = |name: &str, script: &str| {
-            let done = Command::new("/bin/sh")
-                .args([
-                    "-c",
-                    "printf '#!/bin/sh\\n%s\\n' \"$1\" > \"$0\" && chmod +x \"$0\"",
-                ])
-                .arg(tools.join(name))
-                .arg(script)
-                .status()
-                .unwrap();
-            assert!(done.success());
-        };
+        let tool = |name: &str, script: &str| tool(&tools, name, script);
         let unpacked = dir.path().join("unpacked");
         tool("curl.exe", "echo zip > ffmpeg.zip");
         tool("certutil.exe", "echo 0000");

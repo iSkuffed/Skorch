@@ -11,6 +11,7 @@ pub mod ffmpeg;
 mod icons;
 mod panels;
 pub mod song;
+pub mod update;
 pub mod work;
 
 use crate::style;
@@ -100,6 +101,7 @@ enum Next {
     Choose,
     Load(PathBuf),
     Close,
+    Restart,
 }
 
 enum Dialog {
@@ -117,6 +119,8 @@ pub struct Editor {
     backdrop: Option<style::Backdrop>,
     loading: Option<Receiver<Loaded>>,
     dialog: Option<(Dialog, Receiver<Option<PathBuf>>)>,
+    /// What every file dialog starts from: on Windows it knows the window to stay in front of.
+    dialogs: rfd::FileDialog,
     /// The question about unsaved changes is up, and what comes after it.
     confirm: Option<Next>,
     /// What comes after the save under way.
@@ -136,6 +140,7 @@ pub struct Editor {
     ctx: Context,
     export: exporting::Exporter,
     setup: ffmpeg::Setup,
+    update: update::Update,
     player: song::Player,
     /// The graphics driver's complaint about the preview has been passed on.
     draw_warned: bool,
@@ -153,6 +158,10 @@ impl Editor {
         };
         editor.remote = crate::remote::Remote::start(&cc.egui_ctx);
         editor.setup = ffmpeg::Setup::start(&cc.egui_ctx);
+        if cfg!(windows) {
+            editor.dialogs = rfd::FileDialog::new().set_parent(cc);
+            editor.update = update::Update::start(&cc.egui_ctx);
+        }
         if let Some(path) = open {
             editor.load(&cc.egui_ctx, path);
         }
@@ -259,7 +268,7 @@ impl Editor {
         if self.dialog.is_some() {
             return;
         }
-        let mut dialog = rfd::FileDialog::new();
+        let mut dialog = self.dialogs.clone();
         dialog = match kind {
             Dialog::Open if self.waiting.is_some() => {
                 dialog.add_filter("Pictures", &["png", "jpg", "jpeg", "webp"])
@@ -362,7 +371,10 @@ impl Editor {
         match next {
             Next::Choose => self.choose(ctx, Dialog::Open),
             Next::Load(path) => self.load(ctx, path),
-            Next::Close => {
+            Next::Close | Next::Restart => {
+                if matches!(next, Next::Restart) {
+                    update::relaunch_after_close();
+                }
                 self.closing = true;
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
@@ -987,6 +999,7 @@ impl eframe::App for Editor {
                 self.export_panel(ui.ctx());
                 self.over(ui.ctx(), window);
                 self.setup_card(ui.ctx());
+                self.update_notice(ui.ctx());
             });
         style::resize_edges(ctx);
         // one undo step per drag, and per name typed
@@ -1011,6 +1024,7 @@ impl eframe::App for Editor {
         self.remote.stop();
         self.cancel_export();
         self.setup.stop();
+        self.update.stop();
         self.player.stop();
         if let Some(mut renderer) = self.renderer.take() {
             renderer.destroy();

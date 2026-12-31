@@ -4,7 +4,7 @@
 
 Skorch brings a still picture to life. Open a picture, select a part of it, and add fire glow, embers, fog, snow, rain or a slow sway. Then save it as a video or GIF that loops.
 
-It's one native program for Windows and Linux, written in Rust. It is early: version 0.1.0, used by one person so far.
+It's one native program for Windows and Linux, written in Rust. It is early: version 0.2.0, used by one person so far.
 
 <img src="docs/img/burning-city.gif" width="100%" alt="A painting of Napoleon in front of a burning city, with moving smoke, fire and embers">
 
@@ -24,7 +24,7 @@ It's one native program for Windows and Linux, written in Rust. It is early: ver
 
 ## Install
 
-**Windows:** download `skorch.exe` from the [latest release](https://github.com/iSkuffed/Skorch/releases/latest) and open it. There is no installer. It needs Windows 10 (1803) or newer. The file isn't signed, so Windows may warn you the first time.
+**Windows:** download `skorch.exe` from the [latest release](https://github.com/iSkuffed/Skorch/releases/latest) and open it. There is no installer. It needs Windows 10 (1803) or newer. When a newer version is out, Skorch offers to install it. The file isn't signed, so Windows may warn you the first time.
 
 **Linux:** build it. You need Rust 1.89 or newer and a C compiler for linking.
 

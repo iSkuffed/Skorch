@@ -506,7 +506,9 @@ impl Editor {
         match ended {
             Ok(None) => {}
             Ok(Some(out)) => {
-                if !self.export.open {
+                // the panel only tells of its own file
+                let panel = self.export.panel.as_ref().filter(|_| self.export.open);
+                if panel.is_none_or(|p| p.out != out) {
                     let text = format!("Exported {}", song::file_name(&out));
                     self.say(ctx, text, false);
                 }
@@ -572,6 +574,11 @@ impl Editor {
             self.export.open = false;
             return;
         }
+        // an export the AI made, or one from before the settings changed, is not this panel's
+        let state = match state {
+            ExportState::Done(out) if out != panel.out => ExportState::Idle,
+            state => state,
+        };
         match panel.dialog.as_ref().map(Receiver::try_recv) {
             Some(Ok(Some(mut out))) => {
                 panel.dialog = None;
@@ -617,7 +624,9 @@ impl Editor {
         match press {
             None | Some(Press::Close) => {}
             Some(Press::Choose) if panel.dialog.is_none() => {
-                let mut dialog = rfd::FileDialog::new()
+                let mut dialog = self
+                    .dialogs
+                    .clone()
                     .set_title("Export")
                     .add_filter(extension(panel.format), &[extension(panel.format)])
                     .set_file_name(song::file_name(&panel.out));
