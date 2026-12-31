@@ -4,9 +4,9 @@
 
 Skorch brings a still picture to life. Open a picture, select a part of it, and add fire glow, embers, fog, snow, rain or a slow sway. Then save it as a video or GIF that loops.
 
-It's one native program for Linux, written in Rust. It is early: version 0.1.0, used by one person so far.
+It's one native program for Windows and Linux, written in Rust. It is early: version 0.1.0, used by one person so far.
 
-![A painting of Napoleon in front of a burning city, with moving smoke, fire and embers](docs/img/burning-city.gif)
+<img src="docs/img/burning-city.gif" width="100%" alt="A painting of Napoleon in front of a burning city, with moving smoke, fire and embers">
 
 ![The Skorch window: tools on the left, the picture in the middle, the effects on the right](docs/img/editor.png)
 
@@ -24,7 +24,9 @@ It's one native program for Linux, written in Rust. It is early: version 0.1.0, 
 
 ## Install
 
-There are no downloads yet, so build it yourself. You need Rust 1.89 or newer, a C compiler for linking, and [ffmpeg](https://ffmpeg.org) for songs and exports (with `ffplay` to hear the song).
+**Windows:** download `skorch.exe` from the [latest release](https://github.com/iSkuffed/Skorch/releases/latest) and open it. There is no installer. It needs Windows 10 (1803) or newer. The file isn't signed, so Windows may warn you the first time.
+
+**Linux:** build it. You need Rust 1.89 or newer and a C compiler for linking.
 
 ```sh
 git clone https://github.com/iSkuffed/Skorch
@@ -32,6 +34,8 @@ cd Skorch
 cargo build --release
 ./target/release/skorch
 ```
+
+Songs and exports need [ffmpeg](https://ffmpeg.org). If it's missing, Skorch offers to install it for you.
 
 You can also pass a file: `skorch picture.png` or `skorch scene.skorch`.
 
@@ -80,7 +84,8 @@ player.destroy();
 
 ## Known limits
 
-- Only Linux is tested. The editor does not build on Windows, because the AI control uses Unix sockets.
+- The Windows version is new. It has been tried under Wine, not on a real Windows PC yet, and AI control is the least tested part.
+- On Fedora, the ffmpeg install button only works with [RPM Fusion](https://rpmfusion.org) switched on.
 - With two windows open, an AI can only drive the first.
 - Exporting in a shape other than the picture's stretches it.
 
@@ -91,7 +96,7 @@ player.destroy();
 | `engine/` | the effects, the areas and the `.skorch` format |
 | `player/` | shows a `.skorch` file, for use in other programs |
 | `app/` | the editor, export and AI control |
-| `examples/` | scripts that build whole scenes through the AI tools |
+| `examples/` | a script that builds a whole scene through the AI tools |
 | `vendor/winit` | winit with file drops on Wayland |
 
 ```sh

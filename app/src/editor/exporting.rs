@@ -265,10 +265,7 @@ fn check_out(out: &Path, format: Format, overwrite: bool) -> Result<(), String> 
 }
 
 fn default_out(document_path: Option<&Path>, name: &str, format: Format) -> PathBuf {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))
-        .map(PathBuf::from)
-        .unwrap_or_default();
+    let home = std::env::home_dir().unwrap_or_default();
     let folder = document_path
         .and_then(Path::parent)
         .filter(|p| p.is_absolute())
@@ -306,6 +303,9 @@ impl Editor {
         let Some(document) = &mut self.document else {
             return Err("Open a picture first".into());
         };
+        if audio::find("ffmpeg").is_none() {
+            return Err(super::ffmpeg::MISSING.into());
+        }
         let format = request.format;
         let gif = format == Format::Gif;
         let fps = request.fps.unwrap_or(if gif { 25 } else { 30 });

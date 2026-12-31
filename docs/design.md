@@ -49,7 +49,7 @@ app/src/export.rs: ffmpeg writer fed RGBA frames over a bounded channel, as Skra
 - `fn legal_size(format, [u32; 2]) -> [u32; 2]`: even sides for MP4 and WebM.
 
 app/src/mcp.rs: `skorch mcp` is a stdio MCP server that passes calls to the open window over a Unix socket in
-`$XDG_RUNTIME_DIR` (folder 0700, socket 0600). With no window open, tools/list still works and calls answer "Skorch isn't open".
+`$XDG_RUNTIME_DIR` (folder 0700, socket 0600), or in `%LOCALAPPDATA%\skorch` on Windows. With no window open, tools/list still works and calls answer "Skorch isn't open".
 - `struct Call { tool: String, args: serde_json::Value, reply: mpsc::Sender<Reply> }`
 - `enum Content { Text(String), Png(Vec<u8>) }`; `type Reply = Result<Vec<Content>, String>`
 - `struct Server`: `Server::start(wake: Arc<dyn Fn() + Send + Sync>) -> io::Result<(Server, Receiver<Call>)>`; dropping it closes

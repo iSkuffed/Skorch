@@ -2586,6 +2586,7 @@ dependencies = [
  "serde_json",
  "skorch-engine",
  "tempfile",
+ "uds_windows",
 ]
 
 [[package]]

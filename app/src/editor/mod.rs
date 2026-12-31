@@ -7,6 +7,7 @@ mod brand;
 mod canvas;
 pub mod document;
 pub mod exporting;
+pub mod ffmpeg;
 mod icons;
 mod panels;
 pub mod song;
@@ -134,6 +135,7 @@ pub struct Editor {
     /// For threads that finish to wake the window, where no frame hands one in.
     ctx: Context,
     export: exporting::Exporter,
+    setup: ffmpeg::Setup,
     player: song::Player,
     /// The graphics driver's complaint about the preview has been passed on.
     draw_warned: bool,
@@ -150,6 +152,7 @@ impl Editor {
             ..Self::default()
         };
         editor.remote = crate::remote::Remote::start(&cc.egui_ctx);
+        editor.setup = ffmpeg::Setup::start(&cc.egui_ctx);
         if let Some(path) = open {
             editor.load(&cc.egui_ctx, path);
         }
@@ -388,7 +391,8 @@ impl Editor {
     }
 
     fn keys(&mut self, ctx: &Context) {
-        if self.confirm.is_some() || self.export.open || self.export.close_asked {
+        let asking = self.confirm.is_some() || self.export.close_asked || self.setup.up();
+        if asking || self.export.open {
             return;
         }
         let shift = Modifiers::COMMAND | Modifiers::SHIFT;
@@ -599,7 +603,8 @@ impl Editor {
             self.request(&ctx, Next::Choose);
         }
         ui.add_space(8.0);
-        if self.document.is_some() && top_slot(ui, &self.export_state()) {
+        if self.document.is_some() && top_slot(ui, &self.export_state()) && !self.lacks(&["ffmpeg"])
+        {
             self.open_export();
         }
         self.remote.button(ui);
@@ -981,6 +986,7 @@ impl eframe::App for Editor {
                 }
                 self.export_panel(ui.ctx());
                 self.over(ui.ctx(), window);
+                self.setup_card(ui.ctx());
             });
         style::resize_edges(ctx);
         // one undo step per drag, and per name typed
@@ -1004,6 +1010,7 @@ impl eframe::App for Editor {
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         self.remote.stop();
         self.cancel_export();
+        self.setup.stop();
         self.player.stop();
         if let Some(mut renderer) = self.renderer.take() {
             renderer.destroy();

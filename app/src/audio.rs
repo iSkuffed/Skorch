@@ -1,11 +1,73 @@
 //! Song analysis and simple external playback.
 use anyhow::{Context, Result, bail};
 use std::{
+    ffi::OsStr,
     io::Read,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Instant,
 };
+
+/// Skorch's folder on Windows, where it installs ffmpeg. On Linux the package manager does that.
+pub fn own_folder() -> Option<PathBuf> {
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
+    (cfg!(windows) && local.is_absolute()).then(|| local.join("skorch"))
+}
+
+fn runs(file: &Path) -> bool {
+    let Ok(about) = file.metadata() else {
+        return false;
+    };
+    #[cfg(unix)]
+    let allowed = std::os::unix::fs::PermissionsExt::mode(&about.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    let allowed = true;
+    about.is_file() && allowed
+}
+
+/// The first of `beside`, the folders of `path` and `own` that has the program.
+fn find_in(
+    name: &str,
+    beside: Option<PathBuf>,
+    path: &OsStr,
+    own: Option<PathBuf>,
+) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    beside
+        .into_iter()
+        .chain(std::env::split_paths(path))
+        .chain(own)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(&file))
+        .find(|file| runs(file))
+}
+
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    find_in(
+        name,
+        None,
+        &std::env::var_os("PATH").unwrap_or_default(),
+        None,
+    )
+}
+
+/// Where ffmpeg or ffplay is: beside the app or on PATH, else in the folder Skorch installed to.
+pub fn find(name: &str) -> Option<PathBuf> {
+    let app = std::env::current_exe().ok();
+    let beside = app.as_deref().and_then(Path::parent).map(Path::to_owned);
+    let own = own_folder().map(|folder| folder.join("bin"));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    find_in(name, beside, &path, own)
+}
+
+/// ffmpeg, ffplay or a system tool, without a console window flashing up on Windows.
+pub fn quiet(program: &str) -> Command {
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut command = Command::new(find(program).unwrap_or_else(|| program.into()));
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut command, 0x0800_0000); // CREATE_NO_WINDOW
+    command
+}
 
 pub const RATE: f32 = 30.0;
 pub struct Song {
@@ -16,7 +78,7 @@ pub struct Song {
 /// Decode to mono and measure low-frequency energy in 1/30 second windows.
 pub fn analyse(path: &Path) -> Result<Song> {
     let path = path.canonicalize().context("find song")?;
-    let mut child = Command::new("ffmpeg")
+    let mut child = quiet("ffmpeg")
         .args(["-v", "error", "-nostdin", "-i"])
         .arg(path)
         .args(["-vn", "-ac", "1", "-ar", "44100", "-f", "f32le", "pipe:1"])
@@ -107,7 +169,7 @@ impl Playback {
             bail!("invalid playback position");
         }
         let path = path.canonicalize().context("find song")?;
-        let child = Command::new("ffplay")
+        let child = quiet("ffplay")
             .args(["-v", "error", "-nodisp", "-autoexit", "-ss"])
             .arg(start.to_string())
             .arg("-i")
@@ -147,6 +209,27 @@ impl Drop for Playback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn looks_beside_the_app_then_on_path_then_in_its_own_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let [beside, path, own] = ["beside", "path", "own"].map(|n| dir.path().join(n));
+        let file = format!("tool{}", std::env::consts::EXE_SUFFIX);
+        for folder in [&beside, &path, &own] {
+            std::fs::create_dir(folder).unwrap();
+            // a copy of this test program: something that may be run
+            std::fs::copy(std::env::current_exe().unwrap(), folder.join(&file)).unwrap();
+        }
+        let joined = std::env::join_paths([dir.path(), &path]).unwrap();
+        let found = || find_in("tool", Some(beside.clone()), &joined, Some(own.clone()));
+        assert_eq!(found(), Some(beside.join(&file)));
+        std::fs::remove_file(beside.join(&file)).unwrap();
+        assert_eq!(found(), Some(path.join(&file)));
+        std::fs::remove_file(path.join(&file)).unwrap();
+        assert_eq!(found(), Some(own.join(&file)));
+        std::fs::remove_file(own.join(&file)).unwrap();
+        assert_eq!(found(), None);
+    }
+
     #[test]
     fn analyses_a_tone_and_follows_it() {
         let dir = tempfile::tempdir().unwrap();

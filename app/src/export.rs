@@ -1,9 +1,10 @@
 //! Encode RGBA frames on a worker thread; only completed exports replace the destination.
+use crate::audio::quiet;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use std::{
     io::{Read, Seek, Write},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{
         Arc, Mutex,
         mpsc::{self, Receiver, SyncSender, TryRecvError},
@@ -107,7 +108,7 @@ impl Drop for Writer {
 }
 fn encoder(candidates: &[&'static str], audio: bool) -> Result<&'static str> {
     for &name in candidates {
-        let mut cmd = Command::new("ffmpeg");
+        let mut cmd = quiet("ffmpeg");
         cmd.args(["-v", "quiet", "-nostdin", "-f", "lavfi", "-i"])
             .arg(if audio {
                 "anullsrc=r=48000:cl=stereo"
@@ -238,7 +239,7 @@ fn write(
     }
     let part = part.tempfile_in(&dir).context("create temporary output")?;
     let mut log = tempfile::tempfile_in(&dir).context("create ffmpeg log")?;
-    let mut cmd = Command::new("ffmpeg");
+    let mut cmd = quiet("ffmpeg");
     cmd.args([
         "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s",
     ])
@@ -358,7 +359,7 @@ fn write(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
+    use std::{process::Command, time::Instant};
     fn run(job: Job, sent: u32) -> Result<()> {
         let len = job.size[0] as usize * job.size[1] as usize * 4;
         let mut writer = Writer::start(job, Arc::new(|| {}));

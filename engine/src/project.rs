@@ -240,6 +240,7 @@ impl Project {
             Some(dir) if !dir.as_os_str().is_empty() => dir,
             _ => Path::new("."),
         };
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = tempfile::Builder::new();
         // as any new file would be: a temporary one is for its owner only
         #[cfg(unix)]

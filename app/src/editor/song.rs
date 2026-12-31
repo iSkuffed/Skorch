@@ -47,6 +47,11 @@ impl Player {
         self.sounding = false;
     }
 
+    /// Has the song read again, as if it were another one.
+    pub fn forget(&mut self) {
+        self.path = None;
+    }
+
     /// Reads the document's song when it is another one. Returns what to tell the user.
     fn follow(&mut self, ctx: &Context, path: Option<&PathBuf>) -> Option<String> {
         if self.path.as_ref() != path {
@@ -232,6 +237,10 @@ impl Editor {
         match action {
             Action::Remove => self.set_song(None),
             Action::Choose if self.player.dialog.is_none() => {
+                // one to read the song, the other to play it
+                if self.lacks(&["ffmpeg", "ffplay"]) {
+                    return;
+                }
                 let mut dialog = rfd::FileDialog::new().set_title("Add song").add_filter(
                     "Songs",
                     &["mp3", "flac", "ogg", "opus", "m4a", "aac", "wav"],

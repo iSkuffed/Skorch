@@ -54,7 +54,7 @@ fn switch_file() -> Option<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
-        .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(".config")))?;
+        .or_else(|| Some(std::env::home_dir()?.join(".config")))?;
     Some(config.join("skorch/ai"))
 }
 
@@ -170,7 +170,10 @@ fn command() -> String {
     let plain = exe
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || "/._-".contains(c));
-    let exe = if plain {
+    let exe = if cfg!(windows) {
+        // the one quoting cmd, PowerShell and Git Bash all read; a file name cannot hold a `"`
+        format!("\"{exe}\"")
+    } else if plain {
         exe
     } else {
         format!("'{}'", exe.replace('\'', r"'\''"))
@@ -409,13 +412,17 @@ fn check(schema: &Value, value: &Value, at: &str) -> Result<(), String> {
 fn path_of(value: &Value) -> Result<PathBuf, String> {
     let given = value.as_str().unwrap_or_default();
     let path = match given.strip_prefix("~/") {
-        Some(rest) => std::env::var_os("HOME")
-            .map_or_else(|| PathBuf::from(given), |h| Path::new(&h).join(rest)),
+        Some(rest) => std::env::home_dir().map_or_else(|| PathBuf::from(given), |h| h.join(rest)),
         None => PathBuf::from(given),
     };
     if !path.is_absolute() || given.len() > 4096 || given.contains('\0') {
         return Err(format!(
-            "Give the whole path, starting with / or ~/, not \"{given}\"."
+            "Give the whole path, starting with {} or ~/, not \"{given}\".",
+            if cfg!(windows) {
+                "a drive like C:\\"
+            } else {
+                "/"
+            }
         ));
     }
     Ok(path)
@@ -675,6 +682,9 @@ fn set_song(editor: &mut Editor, ctx: &Context, args: &Value) -> Reply {
             let path = path_of(given)?;
             if !path.is_file() {
                 return Err(format!("There is no file at {}.", path.display()));
+            }
+            if crate::audio::find("ffmpeg").is_none() {
+                return Err(format!("{}.", crate::editor::ffmpeg::MISSING));
             }
             Some(path)
         }

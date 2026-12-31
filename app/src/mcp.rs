@@ -1,14 +1,14 @@
 //! Local MCP bridge. Socket traffic is private to this module, not MCP.
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::os::unix::{
+    fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt},
+    net::{UnixListener, UnixStream},
+};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{
-        fs::{MetadataExt, OpenOptionsExt, PermissionsExt},
-        io::AsRawFd,
-        net::{UnixListener, UnixStream},
-    },
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -18,6 +18,8 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 const LIMIT: usize = 32 * 1024 * 1024;
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -36,13 +38,7 @@ pub enum Content {
 }
 pub type Reply = Result<Vec<Content>, String>;
 
-// The lock serializes stale-socket recovery and remains held until the listener is gone.
-unsafe extern "C" {
-    fn flock(fd: i32, operation: i32) -> i32;
-}
-const LOCK_EX: i32 = 2;
-const LOCK_NB: i32 = 4;
-
+#[cfg(unix)]
 fn runtime_dir() -> io::Result<PathBuf> {
     let root = std::env::var_os("XDG_RUNTIME_DIR")
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "XDG_RUNTIME_DIR is not set"))?;
@@ -70,7 +66,17 @@ fn runtime_dir() -> io::Result<PathBuf> {
     }
     Ok(dir)
 }
-use std::os::unix::fs::DirBuilderExt;
+/// What is under %LOCALAPPDATA% is private to its user by the default access list.
+#[cfg(windows)]
+fn runtime_dir() -> io::Result<PathBuf> {
+    let root = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "LOCALAPPDATA is not set"))?;
+    let dir = root.join("skorch");
+    fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
 fn socket_path() -> io::Result<PathBuf> {
     Ok(runtime_dir()?.join("window.sock"))
 }
@@ -91,21 +97,20 @@ impl Server {
         wake: Arc<dyn Fn() + Send + Sync>,
     ) -> io::Result<(Self, mpsc::Receiver<Call>)> {
         let lock_path = path.with_extension("lock");
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .mode(0o600)
-            .open(lock_path)?;
-        // SAFETY: flock only borrows a valid file descriptor; the File keeps it open.
-        if unsafe { flock(lock.as_raw_fd(), LOCK_EX | LOCK_NB) } != 0 {
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        options.mode(0o600);
+        let lock = options.open(lock_path)?;
+        // The lock serializes stale-socket recovery and remains held until the listener is gone.
+        if lock.try_lock().is_err() {
             return Err(io::Error::new(
                 io::ErrorKind::AddrInUse,
                 "another Skorch window owns the socket",
             ));
         }
-        if path.exists() {
+        // not `exists`: on Windows the socket is a reparse point that cannot be followed
+        if !matches!(fs::symlink_metadata(&path), Err(e) if e.kind() == io::ErrorKind::NotFound) {
             match UnixStream::connect(&path) {
                 Ok(_) => {
                     return Err(io::Error::new(
@@ -129,9 +134,11 @@ impl Server {
             }
         }
         let listener = UnixListener::bind(&path)?;
-        if let Err(e) = fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
-            .and_then(|_| listener.set_nonblocking(true))
-        {
+        #[cfg(unix)]
+        let private = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+        #[cfg(windows)]
+        let private = Ok::<_, io::Error>(());
+        if let Err(e) = private.and_then(|_| listener.set_nonblocking(true)) {
             let _ = fs::remove_file(&path);
             return Err(e);
         }
@@ -216,6 +223,8 @@ fn window_client(
     wake: Arc<dyn Fn() + Send + Sync>,
     stop: &AtomicBool,
 ) {
+    // Windows hands the listener's non-blocking mode down to what it accepts
+    let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_secs(1)));
     let _ = stream.set_write_timeout(Some(IO_TIMEOUT));
     let Ok(input) = stream.try_clone() else {
@@ -643,6 +652,7 @@ mod tests {
             drop(listener);
         }
         let (server, _) = Server::start_at(path.clone(), Arc::new(|| {})).unwrap();
+        #[cfg(unix)]
         assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
         assert!(Server::start_at(path.clone(), Arc::new(|| {})).is_err());
         assert!(UnixStream::connect(&path).is_ok());
